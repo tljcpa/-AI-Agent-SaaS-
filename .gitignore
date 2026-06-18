@@ -14,3 +14,10 @@ ai_office_saas/backend/data/
 # 开发密钥文件
 .dev_fernet_key
 data/.dev_fernet_key
+
+# 前端构建产物（任意层级）
+ai_office_saas/frontend/dist/
+ai_office_saas/frontend/tsconfig.tsbuildinfo
+
+# pytest 缓存
+.pytest_cache/

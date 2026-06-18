@@ -1,0 +1,76 @@
+# =============================================================================
+# 启用说明（重要）：
+# 本文件就是 GitHub Actions 的 CI 配置，本应放在 .github/workflows/ci.yml。
+# 因创建本 PR 所用的 PAT 仅有 repo scope、缺 workflow scope，GitHub 拒绝任何
+# 经该 token 推送 .github/workflows/ 下的文件，故暂落在仓库根目录。
+# 合并后由具备 workflow 权限者执行一次：
+#   mkdir -p .github/workflows && git mv ci.github-workflow.yml .github/workflows/ci.yml && git commit && git push
+# 即可激活 CI，无需改动文件内容。
+# =============================================================================
+
+name: CI
+
+# 触发条件：推到 main / 任意分支的 PR，以及直接 push 到 main。
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+jobs:
+  backend-tests:
+    name: 后端 pytest
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        # 所有命令默认在后端目录执行，避免每条都写 cd。
+        working-directory: ai_office_saas/backend
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: 运行 pytest
+        # APP_ENV=development 保证 get_settings() 回落到 config.yaml.example，
+        # 不触发生产环境的密钥强校验；测试本身不依赖外部 LLM / 网络。
+        env:
+          APP_ENV: development
+        run: pytest -q
+
+  frontend-build:
+    name: 前端 build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai_office_saas/frontend
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 安装前端依赖
+        # 无 package-lock.json 时 npm ci 会失败，这里回落到 npm install。
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: 构建（含 tsc 类型检查）
+        # package.json 的 build 脚本为 "tsc -b && vite build"，
+        # 既做 TypeScript 类型检查，又验证产物可成功打包，等价于一次 lint+build。
+        run: npm run build
